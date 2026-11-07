@@ -85,18 +85,7 @@ class AuthController extends Controller
     {
         $validated = $request->validate([
             'name'       => 'required|string|max:255',
-            'email'      => [
-                'required',
-                'email',
-                'max:191',
-                'unique:users,email',
-                function ($attribute, $value, $fail) {
-                    // Prevent self-registering with administrative reserved prefixes
-                    if (str_starts_with(strtolower(trim($value)), 'admin@')) {
-                        $fail('Alamat email dengan awalan admin@ dicadangkan untuk sistem internal.');
-                    }
-                },
-            ],
+            'email'      => 'required|email|max:191|unique:users,email',
             'password'   => 'required|string|min:8|confirmed',
             'package_id' => 'nullable|exists:packages,id',
         ]);

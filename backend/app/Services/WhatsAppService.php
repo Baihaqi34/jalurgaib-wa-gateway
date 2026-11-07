@@ -220,6 +220,37 @@ class WhatsAppService
     }
 
     /**
+     * Fetch WhatsApp profile picture (avatar) of any phone number via Go service.
+     */
+    public function getProfilePicture(Device $device, string $phone): array
+    {
+        try {
+            $response = Http::withHeaders($this->headers())
+                ->timeout(15)
+                ->get("{$this->baseUrl}/api/user/avatar", [
+                    'device_id' => $device->device_id,
+                    'phone'     => $phone,
+                ]);
+
+            $data = $response->json();
+            if (is_array($data)) {
+                return $data;
+            }
+
+            return [
+                'success' => false,
+                'message' => 'Format respon avatar tidak valid dari engine WhatsApp.',
+            ];
+        } catch (\Throwable $e) {
+            Log::error('[WA Service] getProfilePicture error: ' . $e->getMessage());
+            return [
+                'success' => false,
+                'message' => 'Gagal menghubungi engine WhatsApp untuk mengambil foto profil: ' . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
      * Check if the Go WA service is healthy.
      */
     public function isHealthy(): bool

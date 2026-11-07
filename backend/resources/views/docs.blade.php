@@ -143,8 +143,8 @@ WA_DEVICE={{ $userDeviceId }}</pre></div>
   -d '{
     "device_id": "{{ $userDeviceId }}",
     "to": "6281234567890",
-    "message": "Halo! Pesanan #1042 Anda telah diproses.",
-    "media_url": "https://example.com/invoice.jpg"
+    "message": "Halo! Teknisi kami (Bpk. Rudi) sedang menuju lokasi Anda.",
+    "avatar_of": "628512345678"
   }'</pre>
 
                 <!-- Laravel -->
@@ -257,6 +257,53 @@ res = requests.post(
         "recipients": ["6281234567890", "628987654321"],
         "message": "Pengumuman: Promo diskon 20% berlaku hari ini!"
     }
+)    </pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4b. CEK & AMBIL FOTO PROFIL WHATSAPP (AVATAR) -->
+    <div id="whatsapp-avatar" data-doc-section class="mono-card p-5 sm:p-6 w-full space-y-4 scroll-mt-24">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+            <div class="flex items-center gap-2.5">
+                <span class="method-badge method-get">GET</span>
+                <span class="text-xs sm:text-sm font-mono font-bold text-mono-100">/api/whatsapp/avatar</span>
+            </div>
+            <span class="text-[11px] font-mono text-mono-400">Cek / Ambil Foto Profil WhatsApp</span>
+        </div>
+        <p class="text-xs text-mono-400">Mengambil foto profil akun WhatsApp dari nomor apa pun (misal teknisi, staf, kurir, atau pelanggan). Dapat juga digunakan langsung via parameter <code class="text-amber-400 font-bold">avatar_of</code> saat memanggil <code class="text-mono-200">/api/messages/send</code> sehingga foto otomatis terkirim sebagai gambar dengan caption!</p>
+
+        <div class="space-y-2">
+            <div class="flex items-center justify-between">
+                <div class="docs-tab-nav">
+                    <button @click="selectedLang = 'curl'" :class="selectedLang === 'curl' ? 'docs-tab-btn active' : 'docs-tab-btn'">cURL</button>
+                    <button @click="selectedLang = 'laravel'" :class="selectedLang === 'laravel' ? 'docs-tab-btn active' : 'docs-tab-btn'">Laravel</button>
+                    <button @click="selectedLang = 'node'" :class="selectedLang === 'node' ? 'docs-tab-btn active' : 'docs-tab-btn'">Node.js</button>
+                    <button @click="selectedLang = 'python'" :class="selectedLang === 'python' ? 'docs-tab-btn active' : 'docs-tab-btn'">Python</button>
+                </div>
+                <button @click="copyActiveSnippet('code-wa-avatar')" class="text-xs text-mono-400 hover:text-white font-bold">📋 Salin</button>
+            </div>
+
+            <div class="p-4 code-terminal text-xs overflow-x-auto shadow-inner" id="code-wa-avatar">
+                <pre x-show="selectedLang === 'curl'">curl -X GET "{{ $baseUrl }}/whatsapp/avatar?device_id={{ $userDeviceId }}&phone=628512345678" \
+  -H "X-API-Key: {{ $userApiKey }}"</pre>
+
+                <pre x-show="selectedLang === 'laravel'">$res = Http::withHeaders(['X-API-Key' => '{{ $userApiKey }}'])
+    ->get('{{ $baseUrl }}/whatsapp/avatar', [
+        'device_id' => '{{ $userDeviceId }}',
+        'phone'     => '628512345678',
+    ])
+    ->json();</pre>
+
+                <pre x-show="selectedLang === 'node'">const res = await axios.get('{{ $baseUrl }}/whatsapp/avatar', {
+  params: { device_id: '{{ $userDeviceId }}', phone: '628512345678' },
+  headers: { 'X-API-Key': '{{ $userApiKey }}' }
+});</pre>
+
+                <pre x-show="selectedLang === 'python'">res = requests.get(
+    "{{ $baseUrl }}/whatsapp/avatar",
+    headers={"X-API-Key": "{{ $userApiKey }}"},
+    params={"device_id": "{{ $userDeviceId }}", "phone": "628512345678"}
 )</pre>
             </div>
         </div>

@@ -52,6 +52,9 @@ Route::middleware('api_key')->group(function () {
     Route::post('messages/send-bulk', [MessageController::class, 'sendBulk']);
     Route::post('message/send-bulk',  [MessageController::class, 'sendBulk']); // Route alias (singular)
     Route::get('messages',            [MessageController::class, 'index']);
+
+    // WhatsApp User & Avatar Utilities
+    Route::match(['GET', 'POST'], 'whatsapp/avatar', [MessageController::class, 'getAvatar']);
 });
 
 

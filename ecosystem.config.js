@@ -11,6 +11,7 @@ module.exports = {
       env: {
         PORT: '8080',
         DB_PATH: './data/whatsapp.db',
+        WA_CLIENT_NAME: 'JalurGaib WA Gateway',
       },
     },
   ],

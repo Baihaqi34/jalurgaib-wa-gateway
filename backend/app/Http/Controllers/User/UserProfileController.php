@@ -31,14 +31,7 @@ class UserProfileController extends Controller
 
         $validated = $request->validate([
             'name'  => ['required', 'string', 'max:255'],
-            'email' => [
-                'required', 'string', 'email', 'max:255', Rule::unique('users')->ignore($user->id),
-                function ($attribute, $value, $fail) use ($user) {
-                    if (!$user->isAdmin() && str_starts_with(strtolower(trim($value)), 'admin@')) {
-                        $fail('Alamat email dengan awalan admin@ dicadangkan untuk administrator.');
-                    }
-                }
-            ],
+            'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
         ], [
             'name.required'  => 'Nama lengkap wajib diisi.',
             'email.required' => 'Alamat email wajib diisi.',

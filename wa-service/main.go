@@ -26,6 +26,7 @@ import (
 	"github.com/joho/godotenv"
 	_ "modernc.org/sqlite"
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waCompanionReg"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/store/sqlstore"
@@ -624,6 +625,73 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+type GetAvatarRequest struct {
+	DeviceID string `json:"device_id"`
+	Phone    string `json:"phone"`
+}
+
+func handleGetAvatar(w http.ResponseWriter, r *http.Request) {
+	var req GetAvatarRequest
+	if r.Method == http.MethodGet {
+		req.DeviceID = r.URL.Query().Get("device_id")
+		req.Phone = r.URL.Query().Get("phone")
+	} else {
+		_ = json.NewDecoder(r.Body).Decode(&req)
+	}
+
+	if req.DeviceID == "" || req.Phone == "" {
+		respondJSON(w, http.StatusBadRequest, APIResponse{Success: false, Message: "device_id and phone are required"})
+		return
+	}
+
+	client, exists := sessionMgr.GetClient(req.DeviceID)
+	if !exists {
+		respondJSON(w, http.StatusNotFound, APIResponse{Success: false, Message: "Device session not active. Connect device first."})
+		return
+	}
+
+	if !client.IsConnected() {
+		_ = client.Connect()
+		time.Sleep(500 * time.Millisecond)
+	}
+
+	if client.Store.ID == nil || !client.IsLoggedIn() {
+		respondJSON(w, http.StatusUnauthorized, APIResponse{Success: false, Message: "Device is not logged in / paired to WhatsApp."})
+		return
+	}
+
+	targetJID := formatPhone(req.Phone)
+	picInfo, err := client.GetProfilePictureInfo(context.Background(), targetJID, &whatsmeow.GetProfilePictureParams{
+		Preview: false,
+	})
+	if err != nil {
+		log.Printf("[%s] GetProfilePictureInfo failed for %s: %v", req.DeviceID, req.Phone, err)
+		respondJSON(w, http.StatusNotFound, APIResponse{
+			Success: false,
+			Message: fmt.Sprintf("Foto profil tidak ditemukan atau disembunyikan oleh privasi WhatsApp: %v", err),
+		})
+		return
+	}
+
+	if picInfo == nil || picInfo.URL == "" {
+		respondJSON(w, http.StatusNotFound, APIResponse{
+			Success: false,
+			Message: "Nomor WhatsApp ini tidak memiliki foto profil atau disembunyikan oleh privasi kontak.",
+		})
+		return
+	}
+
+	respondJSON(w, http.StatusOK, APIResponse{
+		Success: true,
+		Message: "Foto profil WhatsApp berhasil ditemukan.",
+		Data: map[string]interface{}{
+			"phone":       req.Phone,
+			"picture_url": picInfo.URL,
+			"picture_id":  picInfo.ID,
+		},
+	})
+}
+
 func setupEventHandler(client *whatsmeow.Client, deviceID string) {
 	client.AddEventHandler(func(evt interface{}) {
 		switch v := evt.(type) {
@@ -656,6 +724,33 @@ func setupEventHandler(client *whatsmeow.Client, deviceID string) {
 
 func main() {
 	_ = godotenv.Load()
+
+	// Configure WhatsApp Linked Device identity (name and icon shown in mobile WhatsApp)
+	clientName := os.Getenv("WA_CLIENT_NAME")
+	if clientName == "" {
+		clientName = "JalurGaib WA Gateway"
+	}
+	store.SetOSInfo(clientName, [3]uint32{2, 3000, 1015901307})
+
+	platformEnv := strings.ToUpper(strings.TrimSpace(os.Getenv("WA_PLATFORM_TYPE")))
+	var platform waCompanionReg.DeviceProps_PlatformType
+	switch platformEnv {
+	case "UNKNOWN":
+		platform = waCompanionReg.DeviceProps_UNKNOWN
+	case "CHROME":
+		platform = waCompanionReg.DeviceProps_CHROME
+	case "FIREFOX":
+		platform = waCompanionReg.DeviceProps_FIREFOX
+	case "EDGE":
+		platform = waCompanionReg.DeviceProps_EDGE
+	case "DESKTOP":
+		platform = waCompanionReg.DeviceProps_DESKTOP
+	default:
+		// Default to CHROME (Google Chrome icon in WhatsApp linked devices)
+		platform = waCompanionReg.DeviceProps_CHROME
+	}
+	store.DeviceProps.PlatformType = platform.Enum()
+	log.Printf("[Init] WhatsApp Linked Device identity configured as: %s (%s)", clientName, platform.String())
 
 	rand.Seed(time.Now().UnixNano())
 
@@ -712,6 +807,7 @@ func main() {
 	api.HandleFunc("/device/status", authMiddleware(handleStatus)).Methods(http.MethodGet, http.MethodOptions)
 	api.HandleFunc("/device/disconnect", authMiddleware(handleDisconnect)).Methods(http.MethodPost, http.MethodOptions)
 	api.HandleFunc("/message/send-text", authMiddleware(handleSendText)).Methods(http.MethodPost, http.MethodOptions)
+	api.HandleFunc("/user/avatar", authMiddleware(handleGetAvatar)).Methods(http.MethodGet, http.MethodPost, http.MethodOptions)
 
 	srv := &http.Server{
 		Addr:         ":" + port,

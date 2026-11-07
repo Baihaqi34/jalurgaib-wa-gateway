@@ -118,6 +118,7 @@ class MessageController extends Controller
             'device_id'  => 'required|string|exists:devices,device_id',
             'to'         => 'required|string|max:20',
             'message'    => 'required|string|max:4096',
+            'avatar_of'  => 'nullable|string|max:25',
             'media_url'  => [
                 'nullable', 'string', 'url', 'max:2048',
                 function ($attribute, $value, $fail) use ($request) {
@@ -252,6 +253,26 @@ class MessageController extends Controller
             ]);
         }
 
+        // Dynamic WhatsApp Avatar Fetch: Ambil foto profil nomor tertentu (misal teknisi) otomatis jika avatar_of diisi
+        if (empty($mediaUrl) && $request->filled('avatar_of')) {
+            $avatarPhone = preg_replace('/[^0-9]/', '', (string) $request->input('avatar_of'));
+            if ($avatarPhone) {
+                $avatarRes = $this->waService->getProfilePicture($device, $avatarPhone);
+                if (!empty($avatarRes['success']) && !empty($avatarRes['data']['picture_url'])) {
+                    $mediaUrl = $avatarRes['data']['picture_url'];
+                    \Illuminate\Support\Facades\Log::info('[WA Message] Attached avatar of phone as media_url', [
+                        'avatar_of' => $avatarPhone,
+                        'url'       => $mediaUrl,
+                    ]);
+                } else {
+                    \Illuminate\Support\Facades\Log::warning('[WA Message] Avatar not found or hidden by user privacy', [
+                        'avatar_of' => $avatarPhone,
+                        'detail'    => $avatarRes['message'] ?? 'Not found',
+                    ]);
+                }
+            }
+        }
+
         $message = Message::create([
             'device_id' => $device->id,
             'to'        => $toPhone,
@@ -378,5 +399,33 @@ class MessageController extends Controller
             'success' => true,
             'data'    => $messages,
         ]);
+    }
+
+    /**
+     * Get the WhatsApp profile picture (avatar) of any target phone number.
+     */
+    public function getAvatar(Request $request, WhatsAppService $waService): JsonResponse
+    {
+        $validated = $request->validate([
+            'device_id' => 'required|string|exists:devices,device_id',
+            'phone'     => 'required|string|max:25',
+        ]);
+
+        $user = $this->getUser($request);
+
+        $device = Device::where('device_id', $validated['device_id'])
+            ->when(!$user->isAdmin(), fn($q) => $q->where('user_id', $user->id))
+            ->first();
+
+        if (!$device) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Perangkat WhatsApp tidak ditemukan pada akun Anda.',
+            ], 403);
+        }
+
+        $res = $waService->getProfilePicture($device, $validated['phone']);
+
+        return response()->json($res, !empty($res['success']) ? 200 : 404);
     }
 }
