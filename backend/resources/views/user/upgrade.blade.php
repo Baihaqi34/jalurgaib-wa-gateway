@@ -2,7 +2,7 @@
 
 @section('title', 'Upgrade & Kelola Paket — JalurGaib WA Gateway')
 @section('header_title', 'Upgrade & Kelola Paket Langganan')
-@section('header_subtitle', 'Tingkatkan kuota pesan harian & slot perangkat WhatsApp sesuai kebutuhan bisnis Anda')
+@section('header_subtitle', 'Tingkatkan kuota pesan & slot perangkat WhatsApp sesuai kebutuhan bisnis Anda')
 
 @section('content')
 <div class="space-y-8 max-w-7xl mx-auto">
@@ -42,7 +42,7 @@
                     </div>
                     <h2 class="text-xl font-extrabold text-mono-50 mt-1">{{ $package->name }}</h2>
                     <p class="text-xs text-mono-400 mt-1 font-medium max-w-xl">
-                        {{ $package->description ?? 'Layanan JalurGaib WA Gateway dengan slot perangkat dan limit kuota harian terdedikasi.' }}
+                        {{ $package->description ?? 'Layanan JalurGaib WA Gateway dengan slot perangkat dan limit kuota pesan terdedikasi.' }}
                     </p>
                     @if($user->package_expires_at)
                         <div class="mt-2 text-[11px] font-mono flex items-center gap-2">
@@ -65,7 +65,7 @@
                 </div>
                 <div class="w-px h-8 bg-mono-700"></div>
                 <div class="text-center px-3 py-1">
-                    <div class="text-mono-400 text-[10px] uppercase font-bold tracking-wider">Pesan Hari Ini</div>
+                    <div class="text-mono-400 text-[10px] uppercase font-bold tracking-wider">Pesan {{ $package->isMonthly() ? 'Bulan Ini' : 'Hari Ini' }}</div>
                     <div class="text-mono-50 font-extrabold text-base font-mono mt-0.5">{{ number_format($todaySent, 0, ',', '.') }} / {{ number_format($dailyLimit, 0, ',', '.') }}</div>
                 </div>
             </div>
@@ -273,7 +273,7 @@
                     </div>
                     <h4 class="text-xs font-bold text-mono-100">Pilih Paket</h4>
                     <p class="text-[11px] text-mono-400 leading-relaxed">
-                        Tentukan kapasitas slot device dan limit pesan harian yang Anda butuhkan.
+                        Tentukan kapasitas slot device dan limit pesan yang Anda butuhkan.
                     </p>
                 </div>
 

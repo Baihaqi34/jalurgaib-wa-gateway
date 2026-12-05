@@ -133,14 +133,16 @@
         <div class="lg:col-span-2 mono-card p-6 flex flex-col justify-between">
             <div>
                 <div class="flex items-center justify-between mb-5">
-                    <div class="text-[10px] font-mono font-bold text-mono-400 uppercase tracking-widest">Kuota & Pemakaian Hari Ini</div>
+                    <div class="text-[10px] font-mono font-bold text-mono-400 uppercase tracking-widest">
+                        Kuota & Pemakaian {{ $package->isMonthly() ? 'Bulan Ini' : 'Hari Ini' }}
+                    </div>
                     <a href="{{ route('user.upgrade') }}" class="text-[11px] font-bold text-mono-300 hover:text-white flex items-center gap-1.5 transition">
                         <i class="fa-solid fa-crown text-amber-400 text-xs"></i>
                         <span>Lihat Semua Paket</span>
                     </a>
                 </div>
 
-                <!-- Daily Messages Quota -->
+                <!-- Cycle Messages Quota -->
                 @php
                     $msgPct = $dailyLimit > 0 ? min(100, round(($todaySent / $dailyLimit) * 100)) : 0;
                     $msgColor = $msgPct >= 90 ? 'bg-mono-100' : ($msgPct >= 70 ? 'bg-mono-200' : 'bg-mono-400');
@@ -149,7 +151,7 @@
                     <div class="flex items-center justify-between mb-2">
                         <span class="text-xs font-bold text-mono-200 flex items-center gap-2">
                             <i class="fa-solid fa-comments text-mono-400"></i>
-                            <span>Kuota Pesan Harian</span>
+                            <span>Kuota Pesan {{ $package->isMonthly() ? 'Bulanan' : 'Harian' }}</span>
                         </span>
                         <span class="text-xs font-mono font-bold text-mono-300 tabular-nums">
                             <span class="{{ $msgPct >= 90 ? 'text-mono-50' : 'text-mono-300' }}">{{ number_format($todaySent, 0, ',', '.') }}</span>
@@ -161,7 +163,9 @@
                              style="width: {{ $msgPct }}%"></div>
                     </div>
                     <div class="flex items-center justify-between mt-2">
-                        <span class="text-[10px] text-mono-500 font-medium font-mono">Reset otomatis setiap pukul 00:00 WIB</span>
+                        <span class="text-[10px] text-mono-500 font-medium font-mono">
+                            {{ $package->isMonthly() ? 'Reset otomatis setiap tanggal 1 pukul 00:00 WIB' : 'Reset otomatis setiap pukul 00:00 WIB' }}
+                        </span>
                         <span class="text-[10px] font-bold {{ $remainingDaily <= 0 ? 'text-red-400' : 'text-mono-400' }}">
                             {{ $remainingDaily <= 0 ? 'Kuota Habis' : number_format($remainingDaily, 0, ',', '.') . ' pesan tersisa' }}
                         </span>

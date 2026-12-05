@@ -11,7 +11,7 @@
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div class="mono-card p-4 flex items-center justify-between">
             <div>
-                <div class="text-[10px] font-mono font-bold text-mono-400 uppercase tracking-widest">Sisa Kuota Hari Ini</div>
+                <div class="text-[10px] font-mono font-bold text-mono-400 uppercase tracking-widest">Sisa Kuota {{ $package->isMonthly() ? 'Bulan Ini' : 'Hari Ini' }}</div>
                 <div class="text-xl font-extrabold text-mono-50 tabular-nums mt-0.5">
                     {{ number_format($remainingDaily, 0, ',', '.') }} <span class="text-xs text-mono-400 font-normal">/ {{ number_format($dailyLimit, 0, ',', '.') }}</span>
                 </div>
