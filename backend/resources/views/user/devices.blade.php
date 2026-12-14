@@ -74,6 +74,12 @@
                                     <span>Scan QR</span>
                                 </span>
                             </template>
+                            <template x-if="d.status === 'pending'">
+                                <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40 inline-flex items-center gap-1.5">
+                                    <i class="fa-solid fa-spinner fa-spin text-[10px]"></i>
+                                    <span>Menghubungkan</span>
+                                </span>
+                            </template>
                             <template x-if="d.status === 'disconnected' || !d.status">
                                 <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-mono-800 text-mono-400 border border-mono-700 inline-flex items-center gap-1.5">
                                     <i class="fa-solid fa-power-off text-[10px]"></i>
@@ -188,7 +194,9 @@
             },
 
             async initDevices() {
-                // Initial loaded from blade
+                if (this.devices.some(d => d.status === 'pending' || d.status === 'scan_qr')) {
+                    setTimeout(() => this.fetchDevices(), 2000);
+                }
             },
 
             async fetchDevices() {
@@ -306,7 +314,11 @@
                             this.startPollingStatus(id);
                         } else if (json.data?.status === 'connected' || json.data?.logged_in === true) {
                             AppSwal.toastSuccess('Perangkat sudah terhubung!');
-                            this.fetchDevices();
+                            await this.fetchDevices();
+                        } else if (json.data?.status === 'pending') {
+                            AppSwal.toastSuccess('Menghubungkan ulang sesi WhatsApp...');
+                            await this.fetchDevices();
+                            this.startPollingStatus(id);
                         } else {
                             // If waiting_qr or pending without immediate QR string, open modal and poll
                             this.showQrModal(null);

@@ -270,6 +270,8 @@ func handleConnect(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
+		// Clean up stale / unpaired / disconnected client before reconnecting
+		sessionMgr.RemoveClient(req.DeviceID)
 	}
 
 	// If not already paired, always create a brand new device store for this DeviceID
@@ -330,19 +332,84 @@ func handleConnect(w http.ResponseWriter, r *http.Request) {
 			},
 		})
 	} else {
-		// Already paired in SQLite storage
+		// Already paired in SQLite storage — connect and wait briefly for WhatsApp auth handshake
 		if err := client.Connect(); err != nil {
 			respondJSON(w, http.StatusInternalServerError, APIResponse{Success: false, Message: fmt.Sprintf("Reconnect error: %v", err)})
 			return
 		}
 		sessionMgr.AddClient(req.DeviceID, client)
+
+		deadline := time.Now().Add(4 * time.Second)
+		for time.Now().Before(deadline) {
+			if client.IsLoggedIn() || client.Store.ID == nil {
+				break
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+
+		if client.IsLoggedIn() && client.Store.ID != nil {
+			respondJSON(w, http.StatusOK, APIResponse{
+				Success: true,
+				Message: "Device reconnected using existing session.",
+				Data: map[string]string{
+					"status":    "connected",
+					"device_id": req.DeviceID,
+					"jid":       client.Store.ID.String(),
+				},
+			})
+			return
+		}
+
+		// If session was invalidated/logged out by WhatsApp during handshake, start fresh QR pairing
+		if client.Store.ID == nil {
+			sessionMgr.RemoveClient(req.DeviceID)
+			freshStore := sessionMgr.store.NewDevice()
+			freshClient := whatsmeow.NewClient(freshStore, clientLog)
+			setupEventHandler(freshClient, req.DeviceID)
+
+			qrChan, _ := freshClient.GetQRChannel(context.Background())
+			if err := freshClient.Connect(); err != nil {
+				respondJSON(w, http.StatusInternalServerError, APIResponse{Success: false, Message: fmt.Sprintf("Connect error: %v", err)})
+				return
+			}
+
+			var qrCode string
+			select {
+			case evt := <-qrChan:
+				if evt.Event == "code" {
+					qrCode = evt.Code
+					log.Printf("[%s] QR Code (re-pair): %s", req.DeviceID, evt.Code)
+				}
+			case <-time.After(5 * time.Second):
+			}
+
+			go func() {
+				for evt := range qrChan {
+					if evt.Event == "code" {
+						log.Printf("[%s] QR Code refreshed: %s", req.DeviceID, evt.Code)
+					}
+				}
+			}()
+
+			sessionMgr.AddClient(req.DeviceID, freshClient)
+			respondJSON(w, http.StatusOK, APIResponse{
+				Success: true,
+				Message: "Session expired. Scan the new QR code in your browser.",
+				Data: map[string]string{
+					"status":    "waiting_qr",
+					"device_id": req.DeviceID,
+					"qr_code":   qrCode,
+				},
+			})
+			return
+		}
+
 		respondJSON(w, http.StatusOK, APIResponse{
 			Success: true,
-			Message: "Device reconnected using existing session.",
+			Message: "Device is connecting to WhatsApp...",
 			Data: map[string]string{
-				"status":    "connected",
+				"status":    "pending",
 				"device_id": req.DeviceID,
-				"jid":       client.Store.ID.String(),
 			},
 		})
 	}
