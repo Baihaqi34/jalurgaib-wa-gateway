@@ -376,12 +376,12 @@
                         });
                         let json = await res.json();
                         if (json.success && json.data) {
-                            if (json.data.status === 'connected' || json.data.logged_in === true) {
+                            if (json.data.status === 'connected' || json.data.logged_in === true || json.engine?.logged_in === true) {
                                 this.closeQrModal();
                                 AppSwal.toastSuccess('WhatsApp Berhasil Terhubung!');
                                 this.fetchDevices();
                             } else {
-                                const newQr = json.data.qr || json.data.qr_code;
+                                const newQr = json.data.qr || json.data.qr_code || json.engine?.qr_code;
                                 if (newQr && document.getElementById('qrcode-container')?.querySelector('.fa-spinner')) {
                                     this.showQrModal(newQr);
                                 }

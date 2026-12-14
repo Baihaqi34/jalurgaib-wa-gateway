@@ -41,6 +41,7 @@ import (
 type SessionManager struct {
 	mu      sync.RWMutex
 	clients map[string]*whatsmeow.Client // key: deviceID (e.g. "dev_xyz")
+	qrCodes map[string]string            // key: deviceID -> latest QR string
 	store   *sqlstore.Container
 }
 
@@ -54,8 +55,25 @@ func newSessionManager(dbPath string) *SessionManager {
 	}
 	return &SessionManager{
 		clients: make(map[string]*whatsmeow.Client),
+		qrCodes: make(map[string]string),
 		store:   container,
 	}
+}
+
+func (sm *SessionManager) SetQR(deviceID, qr string) {
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+	if qr == "" {
+		delete(sm.qrCodes, deviceID)
+	} else {
+		sm.qrCodes[deviceID] = qr
+	}
+}
+
+func (sm *SessionManager) GetQR(deviceID string) string {
+	sm.mu.RLock()
+	defer sm.mu.RUnlock()
+	return sm.qrCodes[deviceID]
 }
 
 func (sm *SessionManager) GetClient(deviceID string) (*whatsmeow.Client, bool) {
@@ -110,6 +128,7 @@ func (sm *SessionManager) RemoveClient(deviceID string) {
 		}
 		delete(sm.clients, deviceID)
 	}
+	delete(sm.qrCodes, deviceID)
 	removeDeviceMap(deviceID)
 }
 
@@ -254,6 +273,37 @@ func formatPhone(phone string) types.JID {
 
 // ─── Handlers ─────────────────────────────────────────────────────────────────
 
+func startQRPairing(client *whatsmeow.Client, deviceID string) (string, error) {
+	qrChan, _ := client.GetQRChannel(context.Background())
+	if err := client.Connect(); err != nil {
+		return "", err
+	}
+
+	var qrCode string
+	select {
+	case evt := <-qrChan:
+		if evt.Event == "code" {
+			qrCode = evt.Code
+			sessionMgr.SetQR(deviceID, evt.Code)
+			log.Printf("[%s] QR Code: %s", deviceID, evt.Code)
+		}
+	case <-time.After(10 * time.Second):
+	}
+
+	go func() {
+		for evt := range qrChan {
+			if evt.Event == "code" {
+				sessionMgr.SetQR(deviceID, evt.Code)
+				log.Printf("[%s] QR Code refreshed: %s", deviceID, evt.Code)
+			} else if evt.Event == "success" || evt.Event == "timeout" {
+				sessionMgr.SetQR(deviceID, "")
+			}
+		}
+	}()
+
+	return qrCode, nil
+}
+
 func handleConnect(w http.ResponseWriter, r *http.Request) {
 	var req ConnectRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.DeviceID == "" {
@@ -297,29 +347,11 @@ func handleConnect(w http.ResponseWriter, r *http.Request) {
 
 	if client.Store.ID == nil {
 		// Needs QR Pairing
-		qrChan, _ := client.GetQRChannel(context.Background())
-		if err := client.Connect(); err != nil {
+		qrCode, err := startQRPairing(client, req.DeviceID)
+		if err != nil {
 			respondJSON(w, http.StatusInternalServerError, APIResponse{Success: false, Message: fmt.Sprintf("Connect error: %v", err)})
 			return
 		}
-
-		var qrCode string
-		select {
-		case evt := <-qrChan:
-			if evt.Event == "code" {
-				qrCode = evt.Code
-				log.Printf("[%s] QR Code: %s", req.DeviceID, evt.Code)
-			}
-		case <-time.After(5 * time.Second):
-		}
-
-		go func() {
-			for evt := range qrChan {
-				if evt.Event == "code" {
-					log.Printf("[%s] QR Code refreshed: %s", req.DeviceID, evt.Code)
-				}
-			}
-		}()
 
 		sessionMgr.AddClient(req.DeviceID, client)
 		respondJSON(w, http.StatusOK, APIResponse{
@@ -367,29 +399,11 @@ func handleConnect(w http.ResponseWriter, r *http.Request) {
 			freshClient := whatsmeow.NewClient(freshStore, clientLog)
 			setupEventHandler(freshClient, req.DeviceID)
 
-			qrChan, _ := freshClient.GetQRChannel(context.Background())
-			if err := freshClient.Connect(); err != nil {
+			qrCode, err := startQRPairing(freshClient, req.DeviceID)
+			if err != nil {
 				respondJSON(w, http.StatusInternalServerError, APIResponse{Success: false, Message: fmt.Sprintf("Connect error: %v", err)})
 				return
 			}
-
-			var qrCode string
-			select {
-			case evt := <-qrChan:
-				if evt.Event == "code" {
-					qrCode = evt.Code
-					log.Printf("[%s] QR Code (re-pair): %s", req.DeviceID, evt.Code)
-				}
-			case <-time.After(5 * time.Second):
-			}
-
-			go func() {
-				for evt := range qrChan {
-					if evt.Event == "code" {
-						log.Printf("[%s] QR Code refreshed: %s", req.DeviceID, evt.Code)
-					}
-				}
-			}()
 
 			sessionMgr.AddClient(req.DeviceID, freshClient)
 			respondJSON(w, http.StatusOK, APIResponse{
@@ -443,6 +457,11 @@ func handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	if client.Store.ID != nil {
 		data["jid"] = client.Store.ID.String()
+	}
+	if !client.IsLoggedIn() {
+		if qr := sessionMgr.GetQR(deviceID); qr != "" {
+			data["qr_code"] = qr
+		}
 	}
 
 	respondJSON(w, http.StatusOK, APIResponse{Success: true, Message: "OK", Data: data})
